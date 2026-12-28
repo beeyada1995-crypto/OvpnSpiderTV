@@ -20,4 +20,4 @@ OpenVPN for Android 설치: https://github.com/schwabe/ics-openvpn/releases
 GitHub Actions에서 arm64-v8a debug APK를 빌드합니다.
 
 ## 라이선스
-이 저장소의 자체 소스는 GPL-2.0-or-later로 배포합니다. OpenVPN for Android는 별도 프로젝트이며 GPLv2 및 자체 고지사항을 따릅니다. 원본 소스와 라이선스: https://github.com/schwabe/ics-openvpn
+이 저장소의 자체 소스는 GNU GPL version 2로 배포합니다. 전체 라이선스 문서는 LICENSE 파일을 참조하세요. OpenVPN for Android는 별도 프로젝트이며 GPLv2 및 자체 고지사항을 따릅니다. 원본 소스와 라이선스: https://github.com/schwabe/ics-openvpn
