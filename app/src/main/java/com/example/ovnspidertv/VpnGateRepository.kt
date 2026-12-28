@@ -8,46 +8,75 @@ import java.net.URL
 
 class VpnGateRepository {
     suspend fun load(): List<Server> = withContext(Dispatchers.IO) {
-        val connection = (URL("https://www.vpngate.net/api/iphone/").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 25000
+        val url = URL("https://www.vpngate.net/api/iphone/")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 30000
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "OpenVPNSpiderTV/1.2 Android")
-            setRequestProperty("Accept", "text/plain,*/*")
+            instanceFollowRedirects = true
+            useCaches = false
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 OpenVPNSpiderTV/1.3")
+            setRequestProperty("Accept", "text/csv,text/plain,*/*")
+            setRequestProperty("Cache-Control", "no-cache")
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("VPNGate HTTP $code")
-            val lines = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readLines() }
-            // VPNGate marks its CSV header with #HostName, not with an asterisk.
-            val headerIndex = lines.indexOfFirst {
-                it.trimStart().removePrefix("\uFEFF").startsWith("#HostName,", ignoreCase = true)
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("VPNGate HTTP $code")
             }
-            if (headerIndex < 0) throw IllegalStateException("VPNGate CSV header not found")
-            val result = ArrayList<Server>()
-            for (raw in lines.drop(headerIndex + 1)) {
-                val line = raw.trim()
-                if (line.isEmpty() || line.startsWith("*") || line.startsWith("#")) continue
-                val fields = parseCsv(line)
-                if (fields.size < 15) continue
-                val ip = fields[1].trim()
-                val score = fields[2].trim().toIntOrNull() ?: 0
-                val country = fields[5].trim().ifBlank { fields[6].trim() }
-                val encoded = fields[14].trim()
-                if (ip.isBlank() || encoded.isBlank()) continue
-                try {
-                    val config = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
-                    if (config.contains("client") && Regex("(?m)^\\s*remote\\s+").containsMatchIn(config)) {
-                        result.add(Server(country, ip, score, -1, config))
-                    }
-                } catch (_: IllegalArgumentException) {
-                    // Ignore malformed profile rows and keep parsing the remaining servers.
-                }
-            }
-            result.distinctBy { it.ip }.sortedByDescending { it.score }
+            parseResponse(body)
         } finally {
             connection.disconnect()
         }
+    }
+
+    internal fun parseResponse(response: String): List<Server> {
+        val lines = response.removePrefix("\uFEFF").lineSequence().toList()
+        val headerIndex = lines.indexOfFirst { line ->
+            val normalized = line.trim().removePrefix("\uFEFF")
+            normalized.contains("#HostName", ignoreCase = true) &&
+                normalized.contains("OpenVPN_ConfigData_Base64", ignoreCase = true)
+        }
+        if (headerIndex < 0) {
+            val preview = lines.firstOrNull { it.isNotBlank() }?.take(90) ?: "빈 응답"
+            throw IllegalStateException("VPNGate 데이터 형식 오류: $preview")
+        }
+
+        val headers = parseCsv(lines[headerIndex].trim().removePrefix("#"))
+            .mapIndexed { index, value -> if (index == 0) value.removePrefix("#").trim() else value.trim() }
+        fun column(name: String): Int = headers.indexOfFirst { it.equals(name, ignoreCase = true) }
+        val ipIndex = column("IP")
+        val scoreIndex = column("Score")
+        val countryIndex = column("CountryLong").let { if (it >= 0) it else column("CountryShort") }
+        val configIndex = column("OpenVPN_ConfigData_Base64")
+        if (ipIndex < 0 || configIndex < 0) {
+            throw IllegalStateException("VPNGate CSV 필수 열을 찾지 못했습니다.")
+        }
+
+        val result = ArrayList<Server>()
+        for (raw in lines.drop(headerIndex + 1)) {
+            val line = raw.trim().removePrefix("\uFEFF")
+            if (line.isBlank() || line.startsWith("*") || line.startsWith("#")) continue
+            val fields = parseCsv(line)
+            if (fields.size <= maxOf(ipIndex, configIndex, countryIndex, scoreIndex)) continue
+            val ip = fields[ipIndex].trim()
+            val encoded = fields[configIndex].trim()
+            if (ip.isBlank() || encoded.isBlank()) continue
+            try {
+                val config = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+                if (config.contains("client", ignoreCase = true) &&
+                    Regex("(?m)^\\s*remote\\s+").containsMatchIn(config)) {
+                    val country = if (countryIndex >= 0) fields[countryIndex].trim() else "Unknown"
+                    val score = if (scoreIndex >= 0) fields[scoreIndex].trim().toIntOrNull() ?: 0 else 0
+                    result.add(Server(country.ifBlank { "Unknown" }, ip, score, -1, config))
+                }
+            } catch (_: IllegalArgumentException) {
+                // Ignore a malformed server row and continue parsing.
+            }
+        }
+        return result.distinctBy { it.ip }.sortedByDescending { it.score }
     }
 
     private fun parseCsv(line: String): List<String> {
@@ -59,11 +88,13 @@ class VpnGateRepository {
             val ch = line[i]
             when {
                 ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> {
-                    field.append('"'); i++
+                    field.append('"')
+                    i++
                 }
                 ch == '"' -> quoted = !quoted
                 ch == ',' && !quoted -> {
-                    values.add(field.toString()); field.setLength(0)
+                    values.add(field.toString())
+                    field.setLength(0)
                 }
                 else -> field.append(ch)
             }
