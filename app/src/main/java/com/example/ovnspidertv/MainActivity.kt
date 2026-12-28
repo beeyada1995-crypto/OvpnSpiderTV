@@ -145,16 +145,40 @@ class MainActivity : Activity() {
             return
         }
         rows.forEach { server ->
-            val button = Button(this).apply {
-                text = "${server.country}   ${server.ip}   ·   점수 ${server.score}\n선택하면 OpenVPN으로 프로필을 전달합니다"
-                textSize = 15f
-                isAllCaps = false
+            // Use a custom two-line card instead of a platform Button. Button backgrounds
+            // and font padding vary by Android TV/OEM and were clipping the server labels.
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(18, 12, 18, 12)
+                minimumHeight = (88 * resources.displayMetrics.density).toInt()
                 isFocusable = true
-                setTextColor(Color.WHITE)
+                isClickable = true
                 setBackgroundColor(if (selected == server) accent else panel)
-                setOnClickListener { selected = server; openProfile(server) }
+                contentDescription = "${server.country}, ${server.ip}, score ${server.score}"
+                setOnClickListener { selected = server; render(country.selectedItem?.toString() ?: "전체 국가"); openProfile(server) }
             }
-            list.addView(button, LinearLayout.LayoutParams(-1, 68).apply { bottomMargin = 8 })
+            val primary = TextView(this).apply {
+                text = "${server.country}   ·   ${server.ip}"
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = true
+            }
+            val secondary = TextView(this).apply {
+                text = "서버 점수 ${server.score}   |   선택하여 연결"
+                textSize = 14f
+                setTextColor(Color.LTGRAY)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = true
+            }
+            card.addView(primary, LinearLayout.LayoutParams(-1, -2))
+            card.addView(secondary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (4 * resources.displayMetrics.density).toInt() })
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = (8 * resources.displayMetrics.density).toInt()
+            })
         }
     }
 
