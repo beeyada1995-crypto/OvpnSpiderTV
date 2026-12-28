@@ -37,24 +37,28 @@ class MainActivity : Activity() {
             TextView(this).apply { text = value; textSize = size; setTextColor(color); setPadding(8, 8, 8, 8) }
 
         root.addView(label("OpenVPN Spider TV", 28f))
-        root.addView(label("무료 서버를 고르고 버튼 한 번으로 OpenVPN에 전달합니다.", 15f, Color.LTGRAY))
-        status = label("서버 목록을 불러오는 중…", 16f, Color.rgb(125, 220, 180))
+        root.addView(label("무료 서버를 검색하고 원하는 국가를 선택하세요.", 15f, Color.LTGRAY))
+        status = label("서버 검색 준비 중…", 16f, Color.rgb(125, 220, 180))
         root.addView(status)
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("가장 좋은 서버 연결", accent) { connectRecommended() },
+        actions.addView(actionButton("추천 서버", accent) { connectRecommended() },
             LinearLayout.LayoutParams(0, 58, 1f).apply { rightMargin = 8 })
-        actions.addView(actionButton("새로고침", panel) { loadServers() },
+        actions.addView(actionButton("서버 검색 / 새로고침", panel) { loadServers() },
             LinearLayout.LayoutParams(0, 58, 1f))
         root.addView(actions)
 
         root.addView(label("국가 선택", 16f))
         country = Spinner(this).apply { isFocusable = true }
         root.addView(country, LinearLayout.LayoutParams(-1, 54))
-
-        root.addView(label("서버 목록 · 선택하면 바로 연결할 수 있습니다", 17f))
+        root.addView(label("서버 목록", 18f))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { isFillViewport = false; addView(list) }
+        list.addView(label("서버 검색을 시작합니다.", 16f, Color.LTGRAY))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isFocusable = true
+            addView(list)
+        }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         loadServers()
@@ -71,42 +75,78 @@ class MainActivity : Activity() {
     }
 
     private fun loadServers() {
-        status.text = "무료 서버 검색 중…"
+        status.text = "VPNGate 서버 검색 중…"
+        list.removeAllViews()
+        list.addView(TextView(this).apply {
+            text = "서버 데이터를 받는 중입니다. 잠시 기다려 주세요."
+            textSize = 17f
+            setTextColor(Color.LTGRAY)
+            setPadding(12, 18, 12, 18)
+        })
+        country.isEnabled = false
         scope.launch {
             try {
-                servers = withContext(Dispatchers.IO) { repository.load() }
+                val loaded = repository.load()
+                servers = loaded
+                list.removeAllViews()
                 if (servers.isEmpty()) {
-                    status.text = "현재 사용 가능한 서버가 없습니다. 새로고침을 눌러주세요."
+                    status.text = "검색 완료: 표시할 서버가 없습니다."
+                    list.addView(TextView(this@MainActivity).apply {
+                        text = "VPNGate에서 현재 OpenVPN 서버를 보내지 않았습니다. 새로고침을 눌러 다시 검색하세요."
+                        textSize = 17f
+                        setTextColor(Color.WHITE)
+                        setPadding(12, 18, 12, 18)
+                    })
+                    country.adapter = ArrayAdapter(this@MainActivity,
+                        android.R.layout.simple_spinner_dropdown_item, listOf("전체 국가"))
+                    country.isEnabled = false
                     return@launch
                 }
-                val countries = listOf("전체 국가") + servers.map { it.country }.distinct().filter { it.isNotBlank() }.sorted()
-                country.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, countries)
+                val countries = listOf("전체 국가") + servers.map { it.country }
+                    .distinct().filter { it.isNotBlank() && it != "Unknown" }.sorted()
+                country.adapter = ArrayAdapter(this@MainActivity,
+                    android.R.layout.simple_spinner_dropdown_item, countries)
                 country.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                     override fun onNothingSelected(parent: AdapterView<*>?) {}
                     override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                        render(countries[position])
+                        render(countries.getOrElse(position) { "전체 국가" })
                     }
                 }
-                status.text = "서버 ${servers.size}개 검색됨 · 연결 전"
+                country.isEnabled = true
+                status.text = "서버 ${servers.size}개 검색됨"
+                // Spinner callbacks are not guaranteed to fire immediately on TV launch.
+                render("전체 국가")
             } catch (e: Exception) {
-                status.text = "서버 검색 실패: 인터넷 연결을 확인하고 새로고침하세요."
+                servers = emptyList()
+                status.text = "서버 검색 실패: ${e.message ?: e.javaClass.simpleName}"
+                list.removeAllViews()
+                list.addView(TextView(this@MainActivity).apply {
+                    text = "서버 목록을 가져오지 못했습니다.\n\n오류: ${e.message ?: e.javaClass.simpleName}\n\nTV의 인터넷 연결을 확인한 뒤 다시 검색하세요."
+                    textSize = 17f
+                    setTextColor(Color.WHITE)
+                    setPadding(12, 18, 12, 18)
+                })
+                country.isEnabled = false
             }
         }
-    }
-
-    private fun currentRows(): List<Server> {
-        val filter = country.selectedItem?.toString() ?: "전체 국가"
-        return servers.filter { filter == "전체 국가" || it.country == filter }
-            .sortedWith(compareByDescending<Server> { it.score })
     }
 
     private fun render(filter: String) {
         list.removeAllViews()
         val rows = servers.filter { filter == "전체 국가" || it.country == filter }
             .sortedByDescending { it.score }.take(100)
+        if (rows.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "선택한 국가에 표시할 서버가 없습니다."
+                textSize = 17f
+                setTextColor(Color.WHITE)
+                setPadding(12, 18, 12, 18)
+            })
+            return
+        }
         rows.forEach { server ->
             val button = Button(this).apply {
-                text = "${server.country}   ${server.ip}   ·   점수 ${server.score}\n선택 후 누르면 OpenVPN으로 연결"
+                text = "${server.country}   ${server.ip}   ·   점수 ${server.score}\n선택하면 OpenVPN으로 프로필을 전달합니다"
                 textSize = 15f
                 isAllCaps = false
                 isFocusable = true
@@ -114,14 +154,14 @@ class MainActivity : Activity() {
                 setBackgroundColor(if (selected == server) accent else panel)
                 setOnClickListener { selected = server; openProfile(server) }
             }
-            list.addView(button, LinearLayout.LayoutParams(-1, 62).apply { bottomMargin = 6 })
+            list.addView(button, LinearLayout.LayoutParams(-1, 68).apply { bottomMargin = 8 })
         }
     }
 
     private fun connectRecommended() {
-        val server = currentRows().firstOrNull()
+        val server = servers.sortedByDescending { it.score }.firstOrNull()
         if (server == null) {
-            status.text = "먼저 서버 목록을 새로고침하세요."
+            status.text = "먼저 서버 검색을 완료해 주세요."
             return
         }
         selected = server
