@@ -66,3 +66,47 @@ jobs:
           path: ics-openvpn/main/build/outputs/apk/**/*universal*.apk
           if-no-files-found: error
           retention-days: 14
+
+  integrated:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout TV application
+        uses: actions/checkout@v4
+      - name: Checkout official OpenVPN engine source
+        uses: actions/checkout@v4
+        with:
+          repository: schwabe/ics-openvpn
+          ref: v0.7.60
+          submodules: recursive
+          path: ics-openvpn
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK and native dependencies
+        uses: android-actions/setup-android@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swig
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
+      - name: Integrate TV UI with embedded OpenVPN engine
+        run: python3 tools/integrate-openvpn-tv.py
+      - name: Build single ARM64 APK with embedded OpenVPN engine
+        working-directory: ics-openvpn
+        run: ./gradlew --no-daemon :main:assembleUiOvpn23Debug
+      - name: Verify APK contains ARM64 OpenVPN native libraries
+        working-directory: ics-openvpn
+        run: |
+          APK=$(find main/build/outputs/apk -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/.*(ovpn|openvpn).*\.so' || (echo "OpenVPN ARM64 native library not found" && exit 1)
+          echo "Integrated APK: $APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenVPNSpiderTV-integrated-arm64
+          path: ics-openvpn/main/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
