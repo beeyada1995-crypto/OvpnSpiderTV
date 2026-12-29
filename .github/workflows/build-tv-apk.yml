@@ -45,6 +45,7 @@ jobs:
           java-version: '25'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
           packages: ''
       - name: Install native build dependencies
         run: |
