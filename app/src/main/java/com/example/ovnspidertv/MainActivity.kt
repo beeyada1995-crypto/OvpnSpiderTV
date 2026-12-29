@@ -105,7 +105,7 @@ class MainActivity : Activity() {
                     }
                 }
                 country.isEnabled = true
-                status.text = "서버 ${servers.size}개 검색됨 · IPTV 성능 측정을 실행하세요"
+                status.text = "서버 ${servers.size}개 검색됨 · VPNGate 제공 Ping 자동 표시"
                 render("전체 국가")
             } catch (e: Exception) {
                 servers = emptyList()
@@ -139,7 +139,7 @@ class MainActivity : Activity() {
                 setOnClickListener { selected = server; render(country.selectedItem?.toString() ?: "전체 국가"); openProfile(server) }
             }
             val primary = TextView(this).apply { text = "${server.country}   ·   ${server.ip}"; textSize = 18f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            val pingText = if (server.measuredPingMs >= 0) "${server.measuredPingMs} ms" else "미측정"
+            val pingText = if (server.measuredPingMs >= 0) "${server.measuredPingMs} ms" else "정보 없음"
             val secondary = TextView(this).apply {
                 text = "VPNGate 점수 ${server.score}  |  Ping ${pingText}  |  ${iptvLabel(server)}"
                 textSize = 14f; setTextColor(Color.LTGRAY); maxLines = 2
@@ -151,7 +151,7 @@ class MainActivity : Activity() {
     }
 
     private fun iptvLabel(server: Server): String = when {
-        server.measuredPingMs < 0 -> "측정 필요"
+        server.measuredPingMs < 0 -> "Ping 정보 없음"
         server.measuredPingMs <= 80 && server.score >= 5000 -> "IPTV 추천"
         server.measuredPingMs <= 150 -> "보통"
         else -> "지연 높음"
