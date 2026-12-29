@@ -6,6 +6,17 @@ up = root / "ics-openvpn"
 src = root / "app/src/main/java/com/example/ovnspidertv"
 dest = up / "main/src/main/java/de/blinkt/openvpn"
 dest.mkdir(parents=True, exist_ok=True)
+
+# Android's bionic libc provides basename() since API 23. The OpenVPN
+# compatibility shim has an older mutable-char signature, which conflicts
+# with the NDK declaration. Exclude only that redundant shim on Android.
+compat_h = up / "main/src/main/cpp/openvpn/src/compat/compat.h"
+compat_c = up / "main/src/main/cpp/openvpn/src/compat/compat-basename.c"
+for path in (compat_h, compat_c):
+    data = path.read_text()
+    data = data.replace("#ifndef HAVE_BASENAME", "#if !defined(HAVE_BASENAME) && !defined(__ANDROID__)")
+    path.write_text(data)
+
 for name in ("Server.kt", "VpnGateRepository.kt"):
     text = (src / name).read_text().replace("package com.example.ovnspidertv", "package de.blinkt.openvpn", 1)
     (dest / name).write_text(text)
