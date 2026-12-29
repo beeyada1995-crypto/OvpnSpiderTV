@@ -52,13 +52,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y swig
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
-      - name: Align upstream compile SDK with published SDK platform
-        working-directory: ics-openvpn
-        run: |
-          sed -i 's/compileSdk = 37/compileSdk = 36/' main/build.gradle.kts
-          sed -i 's/targetSdk = 37/targetSdk = 36/' main/build.gradle.kts
-          grep -nE 'compileSdk|targetSdk|ndkVersion' main/build.gradle.kts
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
       - name: Build official OpenVPN 3 UI variant
         working-directory: ics-openvpn
         run: |
