@@ -49,6 +49,7 @@ class VpnGateRepository {
         fun column(name: String): Int = headers.indexOfFirst { it.equals(name, ignoreCase = true) }
         val ipIndex = column("IP")
         val scoreIndex = column("Score")
+        val pingIndex = column("Ping")
         val countryIndex = column("CountryLong").let { if (it >= 0) it else column("CountryShort") }
         val configIndex = column("OpenVPN_ConfigData_Base64")
         if (ipIndex < 0 || configIndex < 0) {
@@ -60,7 +61,7 @@ class VpnGateRepository {
             val line = raw.trim().removePrefix("\uFEFF")
             if (line.isBlank() || line.startsWith("*") || line.startsWith("#")) continue
             val fields = parseCsv(line)
-            if (fields.size <= maxOf(ipIndex, configIndex, countryIndex, scoreIndex)) continue
+            if (fields.size <= listOf(ipIndex, configIndex, countryIndex, scoreIndex, pingIndex).maxOrNull()!!) continue
             val ip = fields[ipIndex].trim()
             val encoded = fields[configIndex].trim()
             if (ip.isBlank() || encoded.isBlank()) continue
@@ -70,7 +71,8 @@ class VpnGateRepository {
                     Regex("(?m)^\\s*remote\\s+").containsMatchIn(config)) {
                     val country = if (countryIndex >= 0) fields[countryIndex].trim() else "Unknown"
                     val score = if (scoreIndex >= 0) fields[scoreIndex].trim().toIntOrNull() ?: 0 else 0
-                    result.add(Server(country.ifBlank { "Unknown" }, ip, score, -1, config))
+                    val ping = if (pingIndex >= 0) fields[pingIndex].trim().toIntOrNull() ?: -1 else -1
+                    result.add(Server(country.ifBlank { "Unknown" }, ip, score, ping, config, ping))
                 }
             } catch (_: IllegalArgumentException) {
                 // Ignore a malformed server row and continue parsing.
