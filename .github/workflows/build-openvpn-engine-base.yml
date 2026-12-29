@@ -1,0 +1,46 @@
+name: Build embedded OpenVPN engine base (validation)
+on:
+  workflow_dispatch:
+  push:
+    branches: [integration/openvpn-engine]
+    paths:
+      - '.github/workflows/build-openvpn-engine-base.yml'
+permissions:
+  contents: read
+jobs:
+  build-openvpn-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pinned official OpenVPN for Android source
+        uses: actions/checkout@v4
+        with:
+          repository: schwabe/ics-openvpn
+          ref: d1067952cf19a711cbc1e96d88f66277acdb23c6
+          submodules: recursive
+          path: ics-openvpn
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swig
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
+      - name: Build official OpenVPN engine app (OpenVPN 3, UI flavor)
+        working-directory: ics-openvpn
+        run: |
+          mkdir -p ~/.gradle
+          printf 'icsopenvpnDebugSign=true\norg.gradle.jvmargs=-Xmx4g\n' > ~/.gradle/gradle.properties
+          ./gradlew --no-daemon assembleUiOvpn23Release
+      - name: Upload engine validation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-openvpn-engine-validation-apk
+          path: ics-openvpn/main/build/outputs/apk/**/*universal*.apk
+          if-no-files-found: error
+          retention-days: 14
