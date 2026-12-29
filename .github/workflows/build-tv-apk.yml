@@ -31,18 +31,18 @@ jobs:
   build-openvpn-engine-base:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout pinned official OpenVPN for Android source
+      - name: Checkout SDK 35-compatible official OpenVPN source
         uses: actions/checkout@v4
         with:
           repository: schwabe/ics-openvpn
-          ref: d1067952cf19a711cbc1e96d88f66277acdb23c6
+          ref: v0.7.60
           submodules: recursive
           path: ics-openvpn
-      - name: Set up JDK 25
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: '17'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -52,18 +52,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y swig
           yes | sdkmanager --licenses || true
-          # API 37 is currently published on the Android SDK preview channel.
-          sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
       - name: Build official OpenVPN 3 UI variant
         working-directory: ics-openvpn
         run: |
           mkdir -p ~/.gradle
           printf 'icsopenvpnDebugSign=true\norg.gradle.jvmargs=-Xmx4g\n' > ~/.gradle/gradle.properties
           ./gradlew --no-daemon assembleUiOvpn23Release
-      - name: Upload engine validation APK
+      - name: Upload official engine base validation APK
         uses: actions/upload-artifact@v4
         with:
-          name: official-openvpn-engine-validation-apk
+          name: official-openvpn-0.7.60-engine-base
           path: ics-openvpn/main/build/outputs/apk/**/*universal*.apk
           if-no-files-found: error
           retention-days: 14
