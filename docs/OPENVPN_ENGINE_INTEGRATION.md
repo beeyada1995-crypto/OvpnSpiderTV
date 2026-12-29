@@ -37,3 +37,20 @@ Upstream: https://github.com/schwabe/ics-openvpn
 ## Explicit non-claim
 
 Creating this branch does not mean the engine has been integrated or that a standalone APK exists. Do not distribute the existing debug APK as the requested final product.
+
+
+## Verified upstream inspection (2026-12-29)
+
+- Upstream repository default branch: `master`.
+- Inspected upstream commit: `d1067952cf19a711cbc1e96d88f66277acdb23c6`.
+- The upstream project is a multi-module Android application (`:main`, `:tlsexternalcertprovider`, `:remoteExample`), not an AAR dependency.
+- The native build includes OpenVPN C/C++ sources and JNI integration under `main/src/main/cpp`.
+- Required Git submodules include OpenVPN, OpenSSL, OpenVPN 3, mbedTLS, Asio, LZ4, and fmt.
+- The upstream manifest registers `de.blinkt.openvpn.core.OpenVPNService` with `android.permission.BIND_VPN_SERVICE` and the `android.net.VpnService` intent action. This is the real service lifecycle that must be retained; the current app's placeholder service cannot replace it.
+- Upstream's README states the project is not a library and requires downstream projects using its code to publish their source under its GPL terms.
+
+## CI checkpoint
+
+- Integration-branch CI run `52425973165` completed successfully for commit `15888ff94d1faab3483b944088a3d4c5d5e5e7b9`.
+- This validates the existing app's ARM64 debug build pipeline only. It does **not** validate or contain the OpenVPN engine.
+- Next implementation checkpoint: import the upstream project with all submodules, pin the upstream revision above, build its native engine in CI, then port VPNGate discovery into the upstream profile model. Do not claim a standalone release until that combined build and device tests pass.
