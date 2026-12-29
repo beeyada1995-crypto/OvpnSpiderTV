@@ -45,19 +45,24 @@ jobs:
           java-version: '25'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
           packages: ''
       - name: Install native build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y swig
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
+      - name: Align upstream compile SDK with published SDK platform
+        working-directory: ics-openvpn
+        run: |
+          sed -i 's/compileSdk = 37/compileSdk = 36/' main/build.gradle.kts
+          sed -i 's/targetSdk = 37/targetSdk = 36/' main/build.gradle.kts
+          grep -nE 'compileSdk|targetSdk|ndkVersion' main/build.gradle.kts
       - name: Build official OpenVPN 3 UI variant
         working-directory: ics-openvpn
         run: |
           mkdir -p ~/.gradle
-          printf 'icsopenvpnDebugSign=true\\norg.gradle.jvmargs=-Xmx4g\\n' > ~/.gradle/gradle.properties
+          printf 'icsopenvpnDebugSign=true\norg.gradle.jvmargs=-Xmx4g\n' > ~/.gradle/gradle.properties
           ./gradlew --no-daemon assembleUiOvpn23Release
       - name: Upload engine validation APK
         uses: actions/upload-artifact@v4
