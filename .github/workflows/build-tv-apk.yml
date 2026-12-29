@@ -51,8 +51,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y swig
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
+          yes | sdkmanager --licenses || true
+          # API 37 is currently published on the Android SDK preview channel.
+          sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.1"
       - name: Build official OpenVPN 3 UI variant
         working-directory: ics-openvpn
         run: |
