@@ -96,6 +96,14 @@ if 'android:name="android.software.leanback"' not in m:
     m = m.replace('    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-feature android:name="android.software.leanback" android:required="false" />\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n    <uses-permission android:name="android.permission.INTERNET" />', 1)
 manifest.write_text(m)
 
+# The actual launcher intent-filter lives in the upstream "ui" source set.
+# Replace its launcher activity so Android TV opens SpiderTVActivity, not
+# OpenVPN's stock activities.MainActivity profile screen.
+ui_manifest = up / "main/src/ui/AndroidManifest.xml"
+ui = ui_manifest.read_text()
+ui = ui.replace('android:name=".activities.MainActivity"', 'android:name=".SpiderTVActivity"', 1)
+ui_manifest.write_text(ui)
+
 gradle = up / "main/build.gradle.kts"
 g = gradle.read_text().replace("minSdk = 21", "minSdk = 26", 1)
 g = g.replace('include("x86", "x86_64", "armeabi-v7a", "arm64-v8a")', 'include("arm64-v8a")')
