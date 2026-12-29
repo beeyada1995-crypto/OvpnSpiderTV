@@ -13,6 +13,7 @@ for name in ("Server.kt", "VpnGateRepository.kt"):
 activity = (src / "MainActivity.kt").read_text()
 activity = activity.replace("package com.example.ovnspidertv", "package de.blinkt.openvpn", 1)
 activity = activity.replace("class MainActivity : Activity()", "class SpiderTVActivity : Activity()", 1)
+activity = activity.replace("this@MainActivity", "this@SpiderTVActivity")
 for line in ("import android.content.ActivityNotFoundException\n", "import android.net.Uri\n", "import androidx.core.content.FileProvider\n", "import java.io.File\n"):
     activity = activity.replace(line, "")
 activity = activity.replace("import java.net.URL\n", "import java.net.URL\nimport android.net.VpnService\nimport de.blinkt.openvpn.core.ConfigParser\nimport de.blinkt.openvpn.core.ProfileManager\nimport de.blinkt.openvpn.core.VPNLaunchHelper\nimport java.io.StringReader\n")
