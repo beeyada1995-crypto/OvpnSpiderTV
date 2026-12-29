@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import de.blinkt.openvpn.core.ConnectionStatus
+import de.blinkt.openvpn.core.VpnStatus
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -21,6 +24,7 @@ class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val repository = VpnGateRepository()
     private lateinit var status: TextView
+    private lateinit var vpnConnection: TextView
     private lateinit var list: LinearLayout
     private lateinit var country: Spinner
     private var servers = listOf<Server>()
@@ -48,6 +52,17 @@ class MainActivity : Activity() {
         root.addView(label("서버 점수·Ping·속도를 확인해 IPTV용 서버를 추천합니다.", 15f, Color.LTGRAY))
         status = label("서버 검색 준비 중…", 16f, Color.rgb(125, 220, 180))
         root.addView(status)
+        vpnConnection = label("● VPN 연결 상태 확인 중", 22f, Color.WHITE).apply {
+            setPadding(20, 16, 20, 16)
+            minHeight = (76 * resources.displayMetrics.density).toInt()
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(75, 78, 88))
+                cornerRadius = 14f * resources.displayMetrics.density
+            }
+            isFocusable = false
+        }
+        root.addView(vpnConnection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8; bottomMargin = 10 })
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton("IPTV 성능 측정", accent) { measurePerformance() },
@@ -59,14 +74,31 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, 54).apply { topMargin = 6 })
 
         root.addView(label("국가 선택", 16f))
-        country = Spinner(this).apply { isFocusable = true }
-        root.addView(country, LinearLayout.LayoutParams(-1, 54))
+        country = Spinner(this).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            minimumHeight = (68 * resources.displayMetrics.density).toInt()
+            setPadding(18, 8, 18, 8)
+            setBackgroundColor(Color.rgb(45, 66, 91))
+            contentDescription = "국가 선택. 확인 버튼을 눌러 국가 목록을 열고 방향키로 선택하세요."
+            setOnFocusChangeListener { view, hasFocus ->
+                view.background = GradientDrawable().apply {
+                    setColor(if (hasFocus) Color.rgb(55, 92, 130) else Color.rgb(45, 66, 91))
+                    cornerRadius = 10f * resources.displayMetrics.density
+                    setStroke((if (hasFocus) 3 else 1) * resources.displayMetrics.density.toInt().coerceAtLeast(1),
+                        if (hasFocus) Color.rgb(255, 205, 70) else Color.rgb(90, 115, 145))
+                }
+            }
+        }
+        root.addView(country, LinearLayout.LayoutParams(-1, 68))
         root.addView(label("서버 목록 (점수·Ping 순)", 18f))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list.addView(label("서버 검색을 시작합니다.", 16f, Color.LTGRAY))
         val scroll = ScrollView(this).apply { isFillViewport = true; isFocusable = true; addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        VpnStatus.addStateListener(vpnStateListener)
+        refreshVpnState()
         loadServers()
     }
 
@@ -134,7 +166,20 @@ class MainActivity : Activity() {
                 minimumHeight = (94 * resources.displayMetrics.density).toInt()
                 isFocusable = true
                 isClickable = true
-                setBackgroundColor(if (selected?.ip == server.ip) accent else panel)
+                background = GradientDrawable().apply {
+                    setColor(if (selected?.ip == server.ip) Color.rgb(30, 105, 88) else panel)
+                    cornerRadius = 12f * resources.displayMetrics.density
+                    setStroke((if (selected?.ip == server.ip) 3 else 1) * resources.displayMetrics.density.toInt().coerceAtLeast(1),
+                        if (selected?.ip == server.ip) Color.rgb(80, 235, 175) else Color.rgb(65, 83, 108))
+                }
+                setOnFocusChangeListener { view, hasFocus ->
+                    view.background = GradientDrawable().apply {
+                        setColor(if (selected?.ip == server.ip) Color.rgb(30, 105, 88) else if (hasFocus) Color.rgb(48, 72, 101) else panel)
+                        cornerRadius = 12f * resources.displayMetrics.density
+                        setStroke((if (hasFocus || selected?.ip == server.ip) 3 else 1) * resources.displayMetrics.density.toInt().coerceAtLeast(1),
+                            if (hasFocus) Color.rgb(255, 205, 70) else if (selected?.ip == server.ip) Color.rgb(80, 235, 175) else Color.rgb(65, 83, 108))
+                    }
+                }
                 contentDescription = "${server.country}, ${server.ip}, score ${server.score}, ping ${server.measuredPingMs}"
                 setOnClickListener { selected = server; render(country.selectedItem?.toString() ?: "전체 국가"); openProfile(server) }
             }
@@ -243,6 +288,39 @@ class MainActivity : Activity() {
         return scorePart / 100.0 + pingPart * 2.0 + speedPart
     }
 
+    private val vpnStateListener = object : VpnStatus.StateListener {
+        override fun updateState(state: String, logmessage: String, localizedResId: Int, level: ConnectionStatus, intent: Intent?) {
+            runOnUiThread {
+                val connected = level == ConnectionStatus.LEVEL_CONNECTED
+                val (caption, color) = when (level) {
+                    ConnectionStatus.LEVEL_CONNECTED -> Pair("● VPN 연결 완료", Color.rgb(20, 145, 85))
+                    ConnectionStatus.LEVEL_START,
+                    ConnectionStatus.LEVEL_CONNECTING_NO_SERVER_REPLY_YET,
+                    ConnectionStatus.LEVEL_CONNECTING_SERVER_REPLIED -> Pair("◌ VPN 연결 중…", Color.rgb(175, 112, 20))
+                    ConnectionStatus.LEVEL_AUTH_FAILED -> Pair("● 인증 실패 — 서버를 변경해 주세요", Color.rgb(170, 45, 45))
+                    ConnectionStatus.LEVEL_NONETWORK -> Pair("● 네트워크 없음 — 연결 대기", Color.rgb(150, 90, 20))
+                    ConnectionStatus.LEVEL_WAITING_FOR_USER_INPUT -> Pair("● 추가 인증이 필요합니다", Color.rgb(150, 90, 20))
+                    else -> Pair("● VPN 연결 안 됨", Color.rgb(75, 78, 88))
+                }
+                val serverLine = selected?.let { "\\n국가: ${it.country}    서버: ${it.ip}" } ?: ""
+                vpnConnection.text = caption + serverLine
+                (vpnConnection.background as? GradientDrawable)?.setColor(color)
+                vpnConnection.contentDescription = caption + serverLine
+                if (connected) status.text = "VPN 연결 완료 · ${selected?.country ?: "서버"}"
+                else if (level == ConnectionStatus.LEVEL_AUTH_FAILED) status.text = "VPN 인증 실패 · 다른 서버를 선택하세요."
+            }
+        }
+        override fun setConnectedVPN(uuid: String?) { }
+    }
+
+    private fun refreshVpnState() {
+        val active = VpnStatus.isVPNActive()
+        if (!active) {
+            vpnConnection.text = "● VPN 연결 안 됨"
+            (vpnConnection.background as? GradientDrawable)?.setColor(Color.rgb(75, 78, 88))
+        }
+    }
+
     private fun openProfile(server: Server) {
         try {
             if (packageManager.getLaunchIntentForPackage(openVpnPackage) == null) {
@@ -269,6 +347,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        VpnStatus.removeStateListener(vpnStateListener)
         scope.cancel()
         super.onDestroy()
     }
